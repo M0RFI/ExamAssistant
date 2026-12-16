@@ -16,88 +16,48 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # 1. Получение исходников из GitHub
       - name: Checkout
         uses: actions/checkout@v4
 
-      # 2. Установка Java 17
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
-      # 3. Установка Gradle
       - name: Install Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
 
-      # 4. Распаковка проекта
       - name: Extract project
+        run: unzip -q ExamAssistant_source.zip -d .
+
+      - name: Download Russian Vosk model
         run: |
-          unzip -q ExamAssistant_source.zip -d .
+          mkdir -p ExamAssistant/app/src/main/assets
+          curl --fail --location --retry 3 \
+            https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip \
+            -o /tmp/vosk-model.zip
+          unzip -q /tmp/vosk-model.zip \
+            -d ExamAssistant/app/src/main/assets
+          test -s ExamAssistant/app/src/main/assets/vosk-model-small-ru-0.22/am/final.mdl
 
-      # 5. Исправление зависимости Vosk
-      - name: Fix Vosk dependency
-        run: |
-          sed -i 's/org\.vosk:vosk-android:0\.3\.47/com.alphacephei:vosk-android:0.3.47/g' ExamAssistant/app/build.gradle.kts
-
-      # 6. Исправление нормализации поиска
-      - name: Fix search normalization
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-
-          p = Path(
-              "ExamAssistant/app/src/main/java/ru/examassistant/search/QuestionSearch.kt"
-          )
-
-          s = p.read_text(encoding="utf-8")
-
-          start = s.index("    fun normalize(input: String): String {")
-          end = s.index("\n    private fun tokens", start)
-
-          replacement = r'''    fun normalize(input: String): String {
-              val raw = Normalizer.normalize(
-                  input.lowercase().replace('ё', 'е'),
-                  Normalizer.Form.NFKC
-              )
-              return raw.replace(Regex("\\d+"), " ")
-                  .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
-                  .trim()
-                  .replace(Regex("\\s+"), " ")
-          }
-          '''
-
-          p.write_text(
-              s[:start] + replacement + s[end:],
-              encoding="utf-8"
-          )
-
-          print("Search normalization fixed")
-          PY
-
-      # 7. Проверка структуры
-      - name: Check project files
+      - name: Check project
         run: |
           test -f ExamAssistant/settings.gradle.kts
-          test -f ExamAssistant/build.gradle.kts
           test -f ExamAssistant/app/build.gradle.kts
-          test -f ExamAssistant/app/src/main/java/ru/examassistant/search/QuestionSearch.kt
-          echo "Project structure OK"
+          test -f ExamAssistant/app/src/main/java/ru/examassistant/data/QuestionBank.kt
+          test -f ExamAssistant/app/src/main/java/ru/examassistant/voice/ModelInstaller.kt
 
-      # 8. Сборка APK
-      - name: Build APK
-        run: |
-          gradle --no-daemon -p ExamAssistant :app:assembleDebug
-
-      # 9. Тестирование поиска
       - name: Run tests
         run: |
           gradle --no-daemon -p ExamAssistant :app:testDebugUnitTest
 
-      # 10. Загрузка APK
+      - name: Build APK
+        run: |
+          gradle --no-daemon -p ExamAssistant :app:assembleDebug
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
