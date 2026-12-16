@@ -31,7 +31,8 @@ jobs:
           gradle-version: "8.9"
 
       - name: Extract project
-        run: unzip -q ExamAssistant_source.zip -d .
+        run: |
+          unzip -q ExamAssistant_source.zip -d .
 
       - name: Download Russian Vosk model
         run: |
@@ -47,8 +48,8 @@ jobs:
         run: |
           test -f ExamAssistant/settings.gradle.kts
           test -f ExamAssistant/app/build.gradle.kts
+          test -f ExamAssistant/app/src/main/java/ru/examassistant/voice/VoiceService.kt
           test -f ExamAssistant/app/src/main/java/ru/examassistant/data/QuestionBank.kt
-          test -f ExamAssistant/app/src/main/java/ru/examassistant/voice/ModelInstaller.kt
 
       - name: Run tests
         run: |
@@ -65,3 +66,4 @@ jobs:
           path: ExamAssistant/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
+          
