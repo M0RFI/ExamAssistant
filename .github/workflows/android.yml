@@ -1,5 +1,5 @@
 
-name: Build Exam Assistant
+name: Build Android APK
 
 on:
   workflow_dispatch:
@@ -16,11 +16,11 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # 1. Получение репозитория
+      # 1. Получение исходников из GitHub
       - name: Checkout
         uses: actions/checkout@v4
 
-      # 2. Установка Java
+      # 2. Установка Java 17
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
@@ -33,7 +33,7 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      # 4. Распаковка исходников
+      # 4. Распаковка проекта
       - name: Extract project
         run: |
           unzip -q ExamAssistant_source.zip -d .
@@ -43,24 +43,61 @@ jobs:
         run: |
           sed -i 's/org\.vosk:vosk-android:0\.3\.47/com.alphacephei:vosk-android:0.3.47/g' ExamAssistant/app/build.gradle.kts
 
-      # 6. Проверка структуры проекта
+      # 6. Исправление нормализации поиска
+      - name: Fix search normalization
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path(
+              "ExamAssistant/app/src/main/java/ru/examassistant/search/QuestionSearch.kt"
+          )
+
+          s = p.read_text(encoding="utf-8")
+
+          start = s.index("    fun normalize(input: String): String {")
+          end = s.index("\n    private fun tokens", start)
+
+          replacement = r'''    fun normalize(input: String): String {
+              val raw = Normalizer.normalize(
+                  input.lowercase().replace('ё', 'е'),
+                  Normalizer.Form.NFKC
+              )
+              return raw.replace(Regex("\\d+"), " ")
+                  .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+                  .trim()
+                  .replace(Regex("\\s+"), " ")
+          }
+          '''
+
+          p.write_text(
+              s[:start] + replacement + s[end:],
+              encoding="utf-8"
+          )
+
+          print("Search normalization fixed")
+          PY
+
+      # 7. Проверка структуры
       - name: Check project files
         run: |
           test -f ExamAssistant/settings.gradle.kts
+          test -f ExamAssistant/build.gradle.kts
           test -f ExamAssistant/app/build.gradle.kts
+          test -f ExamAssistant/app/src/main/java/ru/examassistant/search/QuestionSearch.kt
           echo "Project structure OK"
 
-      # 7. Сборка APK
+      # 8. Сборка APK
       - name: Build APK
         run: |
           gradle --no-daemon -p ExamAssistant :app:assembleDebug
 
-      # 8. Запуск тестов
+      # 9. Тестирование поиска
       - name: Run tests
         run: |
           gradle --no-daemon -p ExamAssistant :app:testDebugUnitTest
 
-      # 9. Загрузка APK
+      # 10. Загрузка APK
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
