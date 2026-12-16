@@ -4,42 +4,67 @@ name: Build Exam Assistant
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches:
+      - main
 
 permissions:
   contents: read
 
 jobs:
   build:
+    name: Build Android APK
     runs-on: ubuntu-latest
 
     steps:
+      # 1. Получение репозитория
       - name: Checkout
         uses: actions/checkout@v4
 
+      # 2. Установка Java
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
+      # 3. Установка Gradle
       - name: Install Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
 
+      # 4. Распаковка исходников
       - name: Extract project
-        run: unzip -q ExamAssistant_source.zip -d .
+        run: |
+          unzip -q ExamAssistant_source.zip -d .
 
+      # 5. Исправление зависимости Vosk
+      - name: Fix Vosk dependency
+        run: |
+          sed -i 's/org\.vosk:vosk-android:0\.3\.47/com.alphacephei:vosk-android:0.3.47/g' ExamAssistant/app/build.gradle.kts
+
+      # 6. Проверка структуры проекта
+      - name: Check project files
+        run: |
+          test -f ExamAssistant/settings.gradle.kts
+          test -f ExamAssistant/app/build.gradle.kts
+          echo "Project structure OK"
+
+      # 7. Сборка APK
       - name: Build APK
-        run: gradle --no-daemon -p ExamAssistant :app:assembleDebug
+        run: |
+          gradle --no-daemon -p ExamAssistant :app:assembleDebug
 
+      # 8. Запуск тестов
       - name: Run tests
-        run: gradle --no-daemon -p ExamAssistant :app:testDebugUnitTest
+        run: |
+          gradle --no-daemon -p ExamAssistant :app:testDebugUnitTest
 
+      # 9. Загрузка APK
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: exam-assistant-debug
           path: ExamAssistant/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+          retention-days: 14
